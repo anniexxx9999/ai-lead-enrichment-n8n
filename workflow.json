@@ -1,0 +1,350 @@
+{
+  "name": "Demo 1 - AI Lead Enrichment, ICP Scoring & Personalized Outreach",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Stage 1: Lead Intake & Data Hygiene\nReceives inbound leads from Webhooks, Typeform, or Google Sheets.\nValidates email format, filters disposable/free domains, extracts root domain, and generates a deduplication hash.",
+        "height": 220,
+        "width": 520,
+        "color": 4
+      },
+      "id": "sticky-stage-1",
+      "name": "Sticky Note - Stage 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [160, 120]
+    },
+    {
+      "parameters": {
+        "content": "## Stage 2: Website Enrichment (Fault-Tolerant)\nScrapes target company homepage with timeout protection.\nGracefully falls back to lead metadata if the website blocks bots, preventing silent workflow failures.",
+        "height": 220,
+        "width": 500,
+        "color": 5
+      },
+      "id": "sticky-stage-2",
+      "name": "Sticky Note - Stage 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [720, 120]
+    },
+    {
+      "parameters": {
+        "content": "## Stage 3: LLM ICP Scoring & Email Drafting\nUses strict JSON output mode to score lead fit (0-100), extract pain points, classify tier (A/B/C), and draft a non-spammy personalized outreach email.",
+        "height": 220,
+        "width": 500,
+        "color": 6
+      },
+      "id": "sticky-stage-3",
+      "name": "Sticky Note - Stage 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1260, 120]
+    },
+    {
+      "parameters": {
+        "content": "## Stage 4: Tier-Based Routing & CRM Sync\nTier A (Score >= 75): Instant Slack alert for sales rep + CRM/Sheet High-Priority tab.\nTier B/C (Score < 75): Logged to Nurture sheet without interrupting sales.",
+        "height": 220,
+        "width": 560,
+        "color": 3
+      },
+      "id": "sticky-stage-4",
+      "name": "Sticky Note - Stage 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [1800, 120]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-enrichment-intake",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "node-webhook-trigger",
+      "name": "Inbound Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 400],
+      "webhookId": "lead-enrichment-intake-v1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stage 1: Validate, normalize, and enrich basic lead metadata\nconst input = $input.first().json.body || $input.first().json;\n\nconst fullName = String(input.full_name || input.name || '').trim();\nconst email = String(input.email || '').trim().toLowerCase();\nconst company = String(input.company || '').trim();\nconst role = String(input.role || input.title || '').trim();\nconst rawWebsite = String(input.website || '').trim();\nconst source = String(input.source || 'Inbound Form').trim();\nconst notes = String(input.notes || '').trim();\n\nconst emailRegex = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\nconst isValidEmail = emailRegex.test(email);\n\nconst freeDomains = ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com', 'qq.com', '163.com'];\nconst emailDomain = isValidEmail ? email.split('@')[1] : '';\nconst isFreeEmail = freeDomains.includes(emailDomain);\n\nlet websiteUrl = rawWebsite;\nif (!websiteUrl && emailDomain && !isFreeEmail) {\n  websiteUrl = `https://${emailDomain}`;\n} else if (websiteUrl && !websiteUrl.startsWith('http')) {\n  websiteUrl = `https://${websiteUrl}`;\n}\n\nconst dedupeKey = `${email || fullName.toLowerCase()}::${emailDomain || company.toLowerCase()}`;\n\nreturn [{\n  json: {\n    lead_id: `LD-${Date.now().toString().slice(-6)}`,\n    full_name: fullName || 'Unknown Contact',\n    first_name: (fullName.split(' ')[0] || 'there'),\n    email,\n    company: company || emailDomain || 'Unknown Company',\n    role: role || 'Unspecified',\n    website_url: websiteUrl,\n    source,\n    notes,\n    is_valid_email: isValidEmail,\n    is_free_email: isFreeEmail,\n    dedupe_key: dedupeKey,\n    ingested_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "node-clean-validate",
+      "name": "Normalize & Validate Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [460, 400]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.website_url }}",
+        "options": {
+          "timeout": 8000,
+          "allowUnauthorizedCerts": true,
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "node-fetch-website",
+      "name": "Fetch Company Homepage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [760, 400],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stage 2: Extract readable company summary from raw HTML with graceful fallback\nconst lead = $('Normalize & Validate Lead').first().json;\nconst fetchResult = $input.first().json;\nconst rawHtml = typeof fetchResult.data === 'string' ? fetchResult.data : '';\n\nlet pageTitle = '';\nlet metaDesc = '';\nlet cleanSnippet = '';\nlet scrapeStatus = 'fallback_metadata_only';\n\nif (rawHtml && rawHtml.length > 100) {\n  const titleMatch = rawHtml.match(/<title[^>]*>([\\s\\S]*?)<\\/title>/i);\n  pageTitle = titleMatch ? titleMatch[1].replace(/\\s+/g, ' ').trim() : '';\n\n  const metaMatch = rawHtml.match(/<meta[^>]+name=[\"']description[\"'][^>]+content=[\"']([^\"']+)[\"']/i);\n  metaDesc = metaMatch ? metaMatch[1].replace(/\\s+/g, ' ').trim() : '';\n\n  cleanSnippet = rawHtml\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/\\s+/g, ' ')\n    .trim()\n    .slice(0, 1500);\n\n  scrapeStatus = 'enriched_from_web';\n}\n\nreturn [{\n  json: {\n    ...lead,\n    scrape_status: scrapeStatus,\n    site_title: pageTitle,\n    site_meta_description: metaDesc,\n    site_text_snippet: cleanSnippet || `No public homepage text retrieved. Rely on role (${lead.role}), company (${lead.company}), and notes (${lead.notes}).`\n  }\n}];"
+      },
+      "id": "node-extract-context",
+      "name": "Extract Clean Company Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1020, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: 'gpt-4o-mini',\n  temperature: 0.3,\n  response_format: { type: 'json_object' },\n  messages: [\n    {\n      role: 'system',\n      content: 'You are a B2B Revenue Operations & Data Analyst. Evaluate inbound leads against our ICP (B2B SaaS, E-commerce brands, or Agencies with 5-200 employees needing workflow automation or analytics). Return STRICT JSON with keys: icp_score (integer 0-100), icp_tier (Tier A | Tier B | Disqualified), company_summary (1 sentence), likely_pain_points (array of 2 short strings), score_rationale (2 concise sentences), email_subject (under 50 chars, natural), email_body (under 110 words, warm, specific to company context, zero buzzwords, clear low-friction CTA).'\n    },\n    {\n      role: 'user',\n      content: JSON.stringify({\n        full_name: $json.full_name,\n        role: $json.role,\n        company: $json.company,\n        email: $json.email,\n        is_free_email: $json.is_free_email,\n        notes: $json.notes,\n        site_title: $json.site_title,\n        site_meta_description: $json.site_meta_description,\n        site_text_snippet: $json.site_text_snippet\n      })\n    }\n  ]\n}) }}",
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "node-llm-score",
+      "name": "AI ICP Scoring & Email Draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stage 3: Parse strict JSON response & merge with enriched lead record\nconst lead = $('Extract Clean Company Context').first().json;\nconst rawContent = $input.first().json.choices?.[0]?.message?.content || '{}';\n\nlet ai = {};\ntry {\n  ai = JSON.parse(rawContent);\n} catch (err) {\n  ai = {\n    icp_score: 50,\n    icp_tier: 'Tier B',\n    company_summary: 'Manual review required (JSON parse fallback).',\n    likely_pain_points: ['Manual data workflows'],\n    score_rationale: 'Fallback triggered due to malformed model response.',\n    email_subject: `Quick idea for ${lead.company}`,\n    email_body: `Hi ${lead.first_name}, thanks for reaching out! Would love to learn more about your workflow priorities at ${lead.company}.`\n  };\n}\n\nreturn [{\n  json: {\n    lead_id: lead.lead_id,\n    ingested_at: lead.ingested_at,\n    full_name: lead.full_name,\n    email: lead.email,\n    company: lead.company,\n    role: lead.role,\n    website_url: lead.website_url,\n    source: lead.source,\n    scrape_status: lead.scrape_status,\n    icp_score: Number(ai.icp_score ?? 0),\n    icp_tier: ai.icp_tier || 'Tier B',\n    company_summary: ai.company_summary || '',\n    likely_pain_points: Array.isArray(ai.likely_pain_points) ? ai.likely_pain_points.join(' | ') : '',\n    score_rationale: ai.score_rationale || '',\n    email_subject: ai.email_subject || '',\n    email_body: ai.email_body || ''\n  }\n}];"
+      },
+      "id": "node-parse-merge",
+      "name": "Parse AI Output & Merge",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1560, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-high-icp",
+              "leftValue": "={{ $json.icp_score }}",
+              "rightValue": 75,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-icp-router",
+      "name": "Route: High-Value ICP (>=75)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1840, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://hooks.slack.com/services/REPLACE/WITH/WEBHOOK",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  text: `Hot Tier A Lead (${$json.icp_score}/100): ${$json.full_name} @ ${$json.company}`,\n  blocks: [\n    {\n      type: 'header',\n      text: { type: 'plain_text', text: `🔥 Tier A Lead (${$json.icp_score}/100) — ${$json.company}` }\n    },\n    {\n      type: 'section',\n      fields: [\n        { type: 'mrkdwn', text: `*Contact:*\\n${$json.full_name} (${$json.role})` },\n        { type: 'mrkdwn', text: `*Email:*\\n${$json.email}` },\n        { type: 'mrkdwn', text: `*Website:*\\n${$json.website_url}` },\n        { type: 'mrkdwn', text: `*Pain Points:*\\n${$json.likely_pain_points}` }\n      ]\n    },\n    {\n      type: 'section',\n      text: { type: 'mrkdwn', text: `*Rationale:* ${$json.score_rationale}\\n\\n*Draft Subject:* ${$json.email_subject}\\n>${$json.email_body.replace(/\\n/g, '\\n>')}` }\n    }\n  ]\n}) }}",
+        "options": {}
+      },
+      "id": "node-slack-alert",
+      "name": "Slack Alert: Hot Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2120, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Priority_Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "node-sheets-hot",
+      "name": "CRM / Sheets: Priority Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [2380, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Nurture_And_Archive",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      },
+      "id": "node-sheets-nurture",
+      "name": "Sheets: Nurture / Archive",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [2120, 520]
+    }
+  ],
+  "connections": {
+    "Inbound Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Validate Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Validate Lead": {
+      "main": [
+        [
+          {
+            "node": "Fetch Company Homepage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Company Homepage": {
+      "main": [
+        [
+          {
+            "node": "Extract Clean Company Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Clean Company Context": {
+      "main": [
+        [
+          {
+            "node": "AI ICP Scoring & Email Draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI ICP Scoring & Email Draft": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Output & Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Output & Merge": {
+      "main": [
+        [
+          {
+            "node": "Route: High-Value ICP (>=75)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: High-Value ICP (>=75)?": {
+      "main": [
+        [
+          {
+            "node": "Slack Alert: Hot Lead",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sheets: Nurture / Archive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack Alert: Hot Lead": {
+      "main": [
+        [
+          {
+            "node": "CRM / Sheets: Priority Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "demo1-lead-enrichment-v1.0",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

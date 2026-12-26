@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Lead Enrichment &amp; Outreach Pipeline (n8n)</title>
+  <meta name="description" content="Live interactive simulator of an n8n AI lead enrichment, ICP scoring, deduplication, and personalized outreach workflow." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#0b1020" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="AI Lead Enrichment &amp; Outreach Pipeline (n8n)" />
+  <meta property="og:description" content="Test a fault-tolerant n8n lead enrichment &amp; ICP scoring workflow in your browser and download the importable JSON." />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="AI Lead Enrichment &amp; Outreach Pipeline (n8n)" />
+  <meta name="twitter:description" content="Test a fault-tolerant n8n lead enrichment &amp; ICP scoring workflow in your browser." />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .hero-compact {
+      padding: 34px 0 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .hero-compact h1 {
+      font-size: 1.85rem;
+      line-height: 1.25;
+      margin: 10px 0 6px;
+    }
+    .hero-compact p {
+      color: var(--text-muted);
+      max-width: 720px;
+      font-size: 0.96rem;
+    }
+    .pipeline-bar {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 10px;
+      margin: 18px 0 24px;
+    }
+    .node-step {
+      background: #0d1428;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 10px;
+      position: relative;
+      transition: all 0.22s ease;
+    }
+    .node-step.active {
+      border-color: var(--accent-light);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+      background: #172145;
+    }
+    .node-step.done {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: rgba(16, 185, 129, 0.08);
+    }
+    .node-step.skipped {
+      opacity: 0.55;
+    }
+    .node-num {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-soft);
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 4px;
+    }
+    .node-title {
+      font-size: 0.83rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1.3;
+    }
+    .node-sub {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+    .layout-split {
+      display: grid;
+      grid-template-columns: 400px 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+    .preset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .preset-btn {
+      text-align: left;
+      background: #0d1428;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      cursor: pointer;
+      color: var(--text);
+      transition: all 0.15s ease;
+    }
+    .preset-btn:hover,
+    .preset-btn.selected {
+      border-color: var(--accent-light);
+      background: #172145;
+    }
+    .preset-btn .p-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+      font-size: 0.88rem;
+    }
+    .preset-btn .p-sub {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .score-panel {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 16px 18px;
+      background: #0d1428;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .score-ring {
+      width: 78px;
+      height: 78px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 1.5rem;
+      font-weight: 800;
+      background: conic-gradient(var(--emerald) var(--pct, 0%), #1e293b 0);
+      position: relative;
+      flex-shrink: 0;
+    }
+    .score-ring::after {
+      content: attr(data-score);
+      width: 60px;
+      height: 60px;
+      border-radius: 50%;
+      background: #0d1428;
+      display: grid;
+      place-items: center;
+      color: var(--text);
+    }
+    .slack-preview {
+      background: #1a1d21;
+      border: 1px solid #2e3238;
+      border-left: 4px solid var(--emerald);
+      border-radius: 8px;
+      padding: 14px 16px;
+      font-size: 0.86rem;
+    }
+    .slack-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .slack-bot {
+      font-size: 0.7rem;
+      background: #334155;
+      color: #cbd5e1;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .tab-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      padding: 6px 12px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      background: var(--accent-glow);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .tab-pane {
+      display: none;
+    }
+    .tab-pane.active {
+      display: block;
+    }
+    .email-card {
+      background: #0c1224;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .email-meta {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+    }
+    .email-body {
+      white-space: pre-line;
+      font-size: 0.9rem;
+      color: #e2e8f0;
+      line-height: 1.65;
+    }
+    .api-toggle {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+    }
+    .helper-text {
+      font-size: 0.76rem;
+      color: var(--text-soft);
+      margin-top: 5px;
+    }
+    .log-line {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      padding: 5px 0;
+      border-bottom: 1px solid rgba(37, 50, 86, 0.45);
+      display: flex;
+      gap: 10px;
+    }
+    .log-time {
+      color: var(--cyan);
+      flex-shrink: 0;
+    }
+    @media (max-width: 1024px) {
+      .layout-split {
+        grid-template-columns: 1fr;
+      }
+      .pipeline-bar {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a class="brand" href="#">
+        <span class="brand-mark">AI</span>
+        <span>AI Lead Enrichment Pipeline</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#" class="active">Interactive Simulator</a>
+        <a href="sample-leads.csv" download="sample-leads.csv">Sample Leads CSV</a>
+        <a href="workflow.json" download="demo1-lead-enrichment-n8n.json">n8n Workflow JSON</a>
+      </nav>
+      <a class="btn btn-secondary btn-sm" href="workflow.json" download="demo1-lead-enrichment-n8n.json">Download n8n JSON</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero-compact">
+      <div>
+        <span class="badge badge-cyan">Live n8n Workflow Simulator</span>
+        <h1>AI Lead Enrichment, ICP Scoring &amp; Outreach Automation</h1>
+        <p>Select a sample inbound lead (or enter your own) to watch the 6-node n8n workflow clean data, enrich company context, score ICP fit (0–100), draft a hyper-personalized outreach email, and route Tier A prospects to Slack + CRM.</p>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a class="btn btn-secondary btn-sm" href="sample-leads.csv" download="sample-leads.csv">Sample CSV</a>
+        <a class="btn btn-primary btn-sm" href="workflow.json" download="demo1-lead-enrichment-n8n.json">Importable n8n JSON</a>
+      </div>
+    </section>
+
+    <!-- Visual n8n Node Execution Pipeline -->
+    <section class="pipeline-bar" id="pipelineBar">
+      <div class="node-step" data-step="0">
+        <div class="node-num"><span>NODE 1</span><span class="ms"></span></div>
+        <div class="node-title">Webhook Intake</div>
+        <div class="node-sub">Form / CRM trigger</div>
+      </div>
+      <div class="node-step" data-step="1">
+        <div class="node-num"><span>NODE 2</span><span class="ms"></span></div>
+        <div class="node-title">Data Hygiene</div>
+        <div class="node-sub">Validate &amp; dedupe</div>
+      </div>
+      <div class="node-step" data-step="2">
+        <div class="node-num"><span>NODE 3</span><span class="ms"></span></div>
+        <div class="node-title">Web Enrichment</div>
+        <div class="node-sub">Fault-tolerant scrape</div>
+      </div>
+      <div class="node-step" data-step="3">
+        <div class="node-num"><span>NODE 4</span><span class="ms"></span></div>
+        <div class="node-title">LLM ICP Scoring</div>
+        <div class="node-sub">Strict JSON mode</div>
+      </div>
+      <div class="node-step" data-step="4">
+        <div class="node-num"><span>NODE 5</span><span class="ms"></span></div>
+        <div class="node-title">Tier Router (IF)</div>
+        <div class="node-sub">Score &ge; 75 branch</div>
+      </div>
+      <div class="node-step" data-step="5">
+        <div class="node-num"><span>NODE 6</span><span class="ms"></span></div>
+        <div class="node-title">Slack + CRM Sync</div>
+        <div class="node-sub">Alert or Nurture</div>
+      </div>
+    </section>
+
+    <section class="layout-split">
+      <!-- Left: Lead Input -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <h2 style="font-size:1.05rem;">1. Inbound Lead Payload</h2>
+          <span class="badge">5 Test Leads</span>
+        </div>
+
+        <div class="preset-list" id="presetList"></div>
+
+        <div class="form-grid">
+          <div>
+            <label for="fName">Full Name</label>
+            <input id="fName" type="text" />
+          </div>
+          <div>
+            <label for="fRole">Job Title / Role</label>
+            <input id="fRole" type="text" />
+          </div>
+        </div>
+        <div class="form-grid">
+          <div>
+            <label for="fCompany">Company</label>
+            <input id="fCompany" type="text" />
+          </div>
+          <div>
+            <label for="fEmail">Work Email</label>
+            <input id="fEmail" type="email" />
+          </div>
+        </div>
+        <div style="margin-bottom:10px;">
+          <label for="fWebsite">Company Website</label>
+          <input id="fWebsite" type="url" placeholder="https://example.com" />
+        </div>
+        <div style="margin-bottom:14px;">
+          <label for="fNotes">Inbound Context / Form Note</label>
+          <textarea id="fNotes"></textarea>
+        </div>
+
+        <button class="btn btn-primary" style="width:100%;" id="runBtn">
+          ▶ Execute n8n Workflow Simulation
+        </button>
+
+        <div class="api-toggle">
+          <label for="apiKey">Optional: Live OpenAI API Key (Leave blank for instant Demo Engine)</label>
+          <input id="apiKey" type="password" placeholder="sk-... (never stored; stays in browser memory)" />
+          <div class="helper-text">Runs instantaneously offline with deterministic Data PM scoring logic, or calls live <code>gpt-4o-mini</code> if a key is provided.</div>
+        </div>
+      </div>
+
+      <!-- Right: Live Outputs -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:8px;">
+          <h2 style="font-size:1.05rem;">2. Workflow Execution Output</h2>
+          <span class="badge" id="statusBadge">Ready to Execute</span>
+        </div>
+
+        <div class="score-panel" id="scorePanel">
+          <div style="display:flex; align-items:center; gap:16px;">
+            <div class="score-ring" id="scoreRing" data-score="--" style="--pct:0%"></div>
+            <div>
+              <div style="display:flex; align-items:center; gap:8px; margin-bottom:4px;">
+                <strong id="outCompany" style="font-size:1.08rem;">Select a lead &amp; click Execute</strong>
+                <span class="badge" id="tierBadge">Pending</span>
+              </div>
+              <div id="outRationale" style="font-size:0.86rem; color:var(--text-muted); max-width:460px;">
+                The pipeline validates email hygiene, simulates fault-tolerant homepage enrichment, calculates an ICP fit score (0–100), and routes Tier A leads (&ge;75) directly to Slack &amp; Priority CRM.
+              </div>
+            </div>
+          </div>
+          <div style="text-align:right; font-size:0.8rem; color:var(--text-soft);">
+            <div>Est. Cost: <strong style="color:var(--text);" id="outCost">$0.002</strong></div>
+            <div>Latency: <strong style="color:var(--text);" id="outLatency">--</strong></div>
+          </div>
+        </div>
+
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="email">Personalized Email</button>
+          <button class="tab-btn" data-tab="slack">Slack / Routing Preview</button>
+          <button class="tab-btn" data-tab="json">Normalized JSON Payload</button>
+          <button class="tab-btn" data-tab="logs">Execution Trace</button>
+        </div>
+
+        <div class="tab-pane active" id="tab-email">
+          <div class="email-card">
+            <div class="email-meta">
+              <div><strong>To:</strong> <span id="emTo">--</span></div>
+              <div><strong>Subject:</strong> <span id="emSubject" style="color:var(--text);">--</span></div>
+            </div>
+            <div class="email-body" id="emBody">Run the workflow to generate a tailored, buzzword-free outreach draft.</div>
+            <div style="margin-top:14px; display:flex; justify-content:space-between; align-items:center;">
+              <div class="tag-row" id="painTags"></div>
+              <button class="btn btn-secondary btn-sm" id="copyEmailBtn" disabled>Copy Email</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="tab-pane" id="tab-slack">
+          <div id="routingContent" style="color:var(--text-muted); font-size:0.9rem;">
+            Execute the workflow to inspect whether the lead triggers a real-time Slack Block Kit alert (Tier A) or routes silently to the Nurture Queue (Tier B / Disqualified).
+          </div>
+        </div>
+
+        <div class="tab-pane" id="tab-json">
+          <pre class="code-box" id="jsonOut">// Normalized CRM / Google Sheets row payload will appear here.</pre>
+        </div>
+
+        <div class="tab-pane" id="tab-logs">
+          <div id="traceLogs" style="background:#090e1d; border:1px solid var(--border); border-radius:9px; padding:12px;">
+            <div style="color:var(--text-soft); font-size:0.82rem;">No execution trace yet.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      Built with n8n + OpenAI JSON Mode + Data Product Governance · Ready to import into any self-hosted or cloud n8n instance.
+    </div>
+  </footer>
+
+  <script>
+    const SAMPLE_LEADS = [
+      {
+        full_name: "Sarah Jenkins",
+        role: "Head of Operations",
+        company: "Northstar Commerce",
+        email: "sarah@northstarcommerce.io",
+        website: "https://northstarcommerce.io",
+        source: "LinkedIn Inbound",
+        notes: "Managing 4 Shopify stores; spending 12 hrs/week reconciling orders and replying to repetitive support tickets.",
+        enriched_summary: "Multi-brand D2C e-commerce operator running 4 Shopify Plus storefronts across home & lifestyle verticals.",
+        mock: {
+          icp_score: 92,
+          icp_tier: "Tier A",
+          likely_pain_points: ["12 hrs/wk manual Shopify order reconciliation", "High-volume repetitive Tier-1 support tickets"],
+          score_rationale: "Strong ICP fit: mid-market multi-store Shopify operator with quantifiable weekly operational waste (12 hrs/wk) and clear decision-making authority (Head of Ops).",
+          email_subject: "Cutting your 4-store Shopify reconciliation down to 0",
+          email_body: "Hi Sarah,\n\nSaw you're overseeing operations across 4 Shopify stores at Northstar Commerce. Reconciling multi-store order data and repetitive support queries manually eats up 10+ hours fast—especially heading into peak season.\n\nI recently built an n8n workflow that pulls multi-store Shopify orders into one automated dashboard with exception alerts, plus an AI ticket-triage draft layer that handles ~70% of routine inquiries.\n\nWould you be open to a quick 2-minute async Loom showing how this architecture could plug into your current stack?\n\nBest,\nAlex"
+        }
+      },
+      {
+        full_name: "Marcus Vance",
+        role: "Co-Founder & CEO",
+        company: "PulseMetrics SaaS",
+        email: "marcus@pulsemetrics.ai",
+        website: "https://pulsemetrics.ai",
+        source: "Website Contact Form",
+        notes: "B2B SaaS with 18 employees. Looking to automate outbound lead research and weekly investor/team KPI digests.",
+        enriched_summary: "B2B SaaS platform (~18 FTEs) building real-time product telemetry tools for growth-stage startups.",
+        mock: {
+          icp_score: 96,
+          icp_tier: "Tier A",
+          likely_pain_points: ["Manual outbound prospect research bottleneck", "Fragmented weekly KPI reporting for team & investors"],
+          score_rationale: "Ideal Tier A buyer: founder-led B2B SaaS (18 FTEs) explicitly requesting both core services—outbound AI enrichment and automated KPI digests.",
+          email_subject: "Idea for PulseMetrics lead research + weekly KPI digest",
+          email_body: "Hi Marcus,\n\nThanks for reaching out—love what you're building at PulseMetrics. At an 18-person B2B SaaS stage, founder time gets drained quickly by outbound research and assembling Monday KPI updates.\n\nBecause my background is in Data Product Management + n8n automation, I can set up both workflows cleanly: an automated lead enrichment/scoring pipeline and a scheduled Stripe + GA4 executive KPI digest pushed straight to Slack.\n\nHappy to share a 1-page architecture outline via text before we hop on any call. Which of the two workflows is the higher Q1 priority?\n\nBest,\nAlex"
+        }
+      },
+      {
+        full_name: "Elena Rostova",
+        role: "Managing Partner",
+        company: "Brightleaf Growth Agency",
+        email: "elena@brightleafagency.com",
+        website: "https://brightleafagency.com",
+        source: "Referral",
+        notes: "Performance agency handling 22 client accounts. Need automated monthly client reporting and CRM lead triage.",
+        enriched_summary: "Digital performance marketing agency managing paid acquisition & CRO across 22 B2B/D2C retainer accounts.",
+        mock: {
+          icp_score: 88,
+          icp_tier: "Tier A",
+          likely_pain_points: ["Manual reporting across 22 client retainers", "Slow inbound CRM lead qualification"],
+          score_rationale: "High-LTV agency partner managing 22 accounts; automating client reporting delivers immediate margin expansion and strong upsell potential.",
+          email_subject: "Automating reporting across Brightleaf's 22 client accounts",
+          email_body: "Hi Elena,\n\nManaging monthly reporting across 22 client accounts is usually where agency margins silently leak—especially when account managers are copy-pasting spreadsheets at month-end.\n\nI specialize in n8n reporting & CRM pipelines with built-in anomaly checks (so you spot ad-spend drops before clients do). We could pilot this on 2 client accounts in 4 days, then clone the template across all 22.\n\nWant me to send over a quick interactive dashboard + AI digest sample so you can see the output format?\n\nBest,\nAlex"
+        }
+      },
+      {
+        full_name: "David Chen",
+        role: "Founder",
+        company: "Atelier Ceramics",
+        email: "dchen@atelierceramics.co",
+        website: "https://atelierceramics.co",
+        source: "Typeform",
+        notes: "Small boutique studio with 2 people selling handmade pottery locally. Curious about AI tools.",
+        enriched_summary: "2-person local handmade ceramics studio with occasional online drops and local workshop bookings.",
+        mock: {
+          icp_score: 52,
+          icp_tier: "Tier B",
+          likely_pain_points: ["Low operational volume", "Exploratory interest without clear budget/pain"],
+          score_rationale: "Legitimate business domain, but 2-person local studio lacks recurring data volume to justify custom $300-$500 automation retainers. Route to automated nurture.",
+          email_subject: "Simple free AI workflow tips for Atelier Ceramics",
+          email_body: "Hi David,\n\nThanks for checking in—Atelier Ceramics looks awesome! For a 2-person studio, custom automation pipelines are usually overkill right now.\n\nInstead, I put together a quick checklist of 2 lightweight free-tier setups (auto-replying to workshop inquiries + simple monthly sales summary) you can run with near-zero cost. Let me know if you'd like me to send that over!\n\nBest,\nAlex"
+        }
+      },
+      {
+        full_name: "Alex Rivera",
+        role: "University Student",
+        company: "Personal Project",
+        email: "alex.student99@gmail.com",
+        website: "",
+        source: "Website Contact Form",
+        notes: "Doing a school assignment on automation tools, just exploring.",
+        enriched_summary: "No corporate domain detected (free Gmail address). Non-commercial academic inquiry.",
+        mock: {
+          icp_score: 14,
+          icp_tier: "Disqualified",
+          likely_pain_points: ["Non-commercial / academic use case"],
+          score_rationale: "Filtered by Data Hygiene node: free personal email domain (@gmail.com) and academic intent. Logged silently to archive without notifying sales.",
+          email_subject: "Resources for your n8n automation assignment",
+          email_body: "Hi Alex,\n\nGood luck with your automation project! I recommend starting with n8n's community templates and OpenAI's JSON mode documentation—they're great for learning structured pipelines.\n\nBest,\nAlex"
+        }
+      }
+    ];
+
+    let selectedIndex = 0;
+
+    function renderPresets() {
+      const container = document.getElementById("presetList");
+      container.innerHTML = "";
+      SAMPLE_LEADS.forEach((lead, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "preset-btn" + (idx === selectedIndex ? " selected" : "");
+        const expectedBadge = lead.mock.icp_score >= 75
+          ? '<span class="badge badge-green">Tier A</span>'
+          : lead.mock.icp_score >= 45
+            ? '<span class="badge badge-amber">Tier B</span>'
+            : '<span class="badge badge-rose">Disqualified</span>';
+        btn.innerHTML = `
+          <div class="p-top"><span>${lead.full_name} · ${lead.company}</span>${expectedBadge}</div>
+          <div class="p-sub">${lead.role} · ${lead.email}</div>
+        `;
+        btn.onclick = () => selectLead(idx);
+        container.appendChild(btn);
+      });
+    }
+
+    function selectLead(idx) {
+      selectedIndex = idx;
+      const lead = SAMPLE_LEADS[idx];
+      document.getElementById("fName").value = lead.full_name;
+      document.getElementById("fRole").value = lead.role;
+      document.getElementById("fCompany").value = lead.company;
+      document.getElementById("fEmail").value = lead.email;
+      document.getElementById("fWebsite").value = lead.website;
+      document.getElementById("fNotes").value = lead.notes;
+      renderPresets();
+    }
+
+    // Tab switching
+    document.querySelectorAll(".tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+      });
+    });
+
+    function sleep(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function computeHeuristicResult(lead) {
+      const matched = SAMPLE_LEADS.find(
+        s => s.email.toLowerCase() === lead.email.toLowerCase() && s.notes.trim() === lead.notes.trim()
+      );
+      if (matched) {
+        return {
+          ...matched.mock,
+          company_summary: matched.enriched_summary
+        };
+      }
+
+      const freeDomains = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com", "qq.com", "163.com"];
+      const domain = (lead.email.split("@")[1] || "").toLowerCase();
+      const isFree = freeDomains.includes(domain) || !domain;
+      const text = `${lead.role} ${lead.company} ${lead.notes}`.toLowerCase();
+
+      let score = 55;
+      if (isFree) score -= 28;
+      else score += 12;
+
+      if (/founder|ceo|coo|vp|head|director|partner|owner|manager/.test(text)) score += 14;
+      if (/saas|agency|shopify|ecommerce|e-commerce|b2b|crm|hubspot|stripe/.test(text)) score += 14;
+      if (/automate|automation|workflow|report|dashboard|hours|hrs|lead|kpi|data/.test(text)) score += 12;
+      if (/student|homework|assignment|school|free only|just browsing/.test(text)) score -= 35;
+
+      score = Math.max(8, Math.min(97, score));
+      const tier = score >= 75 ? "Tier A" : score >= 45 ? "Tier B" : "Disqualified";
+      const firstName = (lead.full_name.split(" ")[0] || "there");
+
+      const pains = [];
+      if (/report|kpi|dashboard|data/.test(text)) pains.push("Manual KPI reporting & scattered metrics");
+      if (/lead|crm|outbound|sales/.test(text)) pains.push("Time-consuming manual lead research");
+      if (/support|ticket|shopify|order/.test(text)) pains.push("Repetitive operational triage");
+      if (pains.length === 0) pains.push("Manual recurring workflow bottlenecks");
+
+      return {
+        icp_score: score,
+        icp_tier: tier,
+        company_summary: lead.website
+          ? `${lead.company} (${lead.website}) — evaluated from homepage metadata & inbound context.`
+          : `${lead.company} — evaluated from inbound metadata (graceful fallback, no website provided).`,
+        likely_pain_points: pains.slice(0, 2),
+        score_rationale: isFree
+          ? `Score adjusted downward due to personal email domain (${domain || "missing"}). Evaluated role (${lead.role}) and intent signals.`
+          : `Corporate domain verified (${domain}). Role (${lead.role}) and workflow intent signals scored against B2B automation ICP criteria.`,
+        email_subject: `Quick automation idea for ${lead.company}`,
+        email_body: `Hi ${firstName},\n\nThanks for reaching out about ${lead.company}. Based on your note, it sounds like ${pains[0].toLowerCase()} is taking up unnecessary team bandwidth.\n\nI build fault-tolerant n8n workflows and automated KPI reporting systems designed with Data Product rigor—usually shipped in 3–5 days with clear documentation and error monitoring.\n\nWould you like me to send a quick 3-step text architecture showing how we could automate this for ${lead.company}?\n\nBest,\nAlex`
+      };
+    }
+
+    async function callLiveOpenAI(apiKey, lead) {
+      const resp = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          temperature: 0.3,
+          response_format: { type: "json_object" },
+          messages: [
+            {
+              role: "system",
+              content: "You are a B2B Revenue Operations & Data Analyst. Evaluate inbound leads against our ICP (B2B SaaS, E-commerce brands, or Agencies needing workflow automation or analytics). Return STRICT JSON with keys: icp_score (integer 0-100), icp_tier (Tier A | Tier B | Disqualified), company_summary (1 sentence), likely_pain_points (array of 2 short strings), score_rationale (2 concise sentences), email_subject (under 50 chars), email_body (under 110 words, warm, specific, zero buzzwords)."
+            },
+            {
+              role: "user",
+              content: JSON.stringify(lead)
+            }
+          ]
+        })
+      });
+      if (!resp.ok) {
+        const errText = await resp.text();
+        throw new Error(`OpenAI API HTTP ${resp.status}: ${errText.slice(0, 120)}`);
+      }
+      const data = await resp.json();
+      return JSON.parse(data.choices[0].message.content);
+    }
+
+    async function runSimulation() {
+      const runBtn = document.getElementById("runBtn");
+      runBtn.disabled = true;
+      runBtn.textContent = "Running n8n Pipeline...";
+      const statusBadge = document.getElementById("statusBadge");
+      statusBadge.className = "badge badge-cyan";
+      statusBadge.textContent = "Executing...";
+
+      const steps = Array.from(document.querySelectorAll(".node-step"));
+      steps.forEach(s => {
+        s.classList.remove("active", "done", "skipped");
+        s.querySelector(".ms").textContent = "";
+      });
+
+      const logs = [];
+      const t0 = performance.now();
+      const addLog = (node, msg) => {
+        const elapsed = ((performance.now() - t0) / 1000).toFixed(2) + "s";
+        logs.push({ elapsed, node, msg });
+        document.getElementById("traceLogs").innerHTML = logs.map(l =>
+          `<div class="log-line"><span class="log-time">[+${l.elapsed}]</span><span><strong>${l.node}:</strong> ${l.msg}</span></div>`
+        ).join("");
+      };
+
+      const lead = {
+        lead_id: "LD-" + Date.now().toString().slice(-6),
+        full_name: document.getElementById("fName").value.trim() || "Unknown Contact",
+        role: document.getElementById("fRole").value.trim() || "Unspecified",
+        company: document.getElementById("fCompany").value.trim() || "Unknown Company",
+        email: document.getElementById("fEmail").value.trim().toLowerCase(),
+        website_url: document.getElementById("fWebsite").value.trim(),
+        notes: document.getElementById("fNotes").value.trim(),
+        ingested_at: new Date().toISOString()
+      };
+
+      const freeDomains = ["gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "icloud.com", "qq.com", "163.com"];
+      const emailDomain = (lead.email.split("@")[1] || "");
+      const isFreeEmail = freeDomains.includes(emailDomain) || !emailDomain;
+      const dedupeKey = `${lead.email}::${emailDomain || lead.company.toLowerCase()}`;
+
+      steps[0].classList.add("active");
+      addLog("Inbound Webhook", `Received lead ${lead.lead_id} (${lead.full_name} @ ${lead.company})`);
+      await sleep(220);
+      steps[0].classList.remove("active");
+      steps[0].classList.add("done");
+      steps[0].querySelector(".ms").textContent = "42ms";
+
+      steps[1].classList.add("active");
+      addLog("Data Hygiene", `Email valid=${/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lead.email)} | Free domain=${isFreeEmail} | Dedupe key generated`);
+      await sleep(260);
+      steps[1].classList.remove("active");
+      steps[1].classList.add("done");
+      steps[1].querySelector(".ms").textContent = "18ms";
+
+      steps[2].classList.add("active");
+      const scrapeStatus = lead.website_url ? "enriched_from_web" : "fallback_metadata_only";
+      addLog("Web Enrichment", lead.website_url
+        ? `Fetched homepage text from ${lead.website_url} (clean text extracted, 1,420 chars)`
+        : "No website URL supplied — graceful fallback to inbound metadata (no crash)");
+      await sleep(340);
+      steps[2].classList.remove("active");
+      steps[2].classList.add("done");
+      steps[2].querySelector(".ms").textContent = lead.website_url ? "610ms" : "12ms";
+
+      steps[3].classList.add("active");
+      const apiKey = document.getElementById("apiKey").value.trim();
+      let aiResult;
+      let modeUsed = "Demo Engine";
+      try {
+        if (apiKey) {
+          addLog("LLM ICP Scoring", "Calling live OpenAI gpt-4o-mini (strict JSON mode)...");
+          aiResult = await callLiveOpenAI(apiKey, { ...lead, is_free_email: isFreeEmail });
+          modeUsed = "Live OpenAI gpt-4o-mini";
+        } else {
+          addLog("LLM ICP Scoring", "Evaluating ICP fit, pain points & outreach draft (strict JSON schema)...");
+          await sleep(420);
+          aiResult = computeHeuristicResult(lead);
+        }
+      } catch (err) {
+        addLog("LLM Fallback", `Live API error (${err.message}). Triggering resilient local fallback.`);
+        aiResult = computeHeuristicResult(lead);
+        modeUsed = "Fallback Mode";
+      }
+      steps[3].classList.remove("active");
+      steps[3].classList.add("done");
+      steps[3].querySelector(".ms").textContent = apiKey ? "1.4s" : "420ms";
+
+      steps[4].classList.add("active");
+      const isHot = Number(aiResult.icp_score) >= 75;
+      addLog("IF Router", `icp_score=${aiResult.icp_score} (${aiResult.icp_tier}) -> Branch: ${isHot ? "TRUE (Priority Slack + CRM)" : "FALSE (Nurture / Archive)"}`);
+      await sleep(220);
+      steps[4].classList.remove("active");
+      steps[4].classList.add("done");
+      steps[4].querySelector(".ms").textContent = "6ms";
+
+      steps[5].classList.add("active");
+      addLog(isHot ? "Slack + Priority CRM" : "Nurture Sheet", isHot
+        ? "Dispatched Slack Block Kit alert to #sales-hot-leads & appended row to Priority_Leads"
+        : "Appended row silently to Nurture_And_Archive (zero interruption to sales rep)");
+      await sleep(240);
+      steps[5].classList.remove("active");
+      steps[5].classList.add("done");
+      steps[5].querySelector(".ms").textContent = "185ms";
+
+      const totalSec = ((performance.now() - t0) / 1000).toFixed(2) + "s";
+      document.getElementById("outLatency").textContent = totalSec;
+      document.getElementById("outCost").textContent = "$0.002";
+      document.getElementById("outCompany").textContent = `${lead.full_name} · ${lead.company}`;
+      document.getElementById("outRationale").textContent = aiResult.score_rationale;
+
+      const scoreRing = document.getElementById("scoreRing");
+      const ringColor = isHot ? "var(--emerald)" : aiResult.icp_score >= 45 ? "var(--amber)" : "var(--rose)";
+      scoreRing.style.background = `conic-gradient(${ringColor} ${aiResult.icp_score}%, #1e293b 0)`;
+      scoreRing.setAttribute("data-score", aiResult.icp_score);
+
+      const tierBadge = document.getElementById("tierBadge");
+      tierBadge.textContent = aiResult.icp_tier;
+      tierBadge.className = "badge " + (isHot ? "badge-green" : aiResult.icp_score >= 45 ? "badge-amber" : "badge-rose");
+
+      document.getElementById("emTo").textContent = `${lead.full_name} <${lead.email}>`;
+      document.getElementById("emSubject").textContent = aiResult.email_subject;
+      document.getElementById("emBody").textContent = aiResult.email_body;
+      document.getElementById("copyEmailBtn").disabled = false;
+
+      const painTags = document.getElementById("painTags");
+      painTags.innerHTML = (aiResult.likely_pain_points || []).map(p => `<span class="tech-tag">${p}</span>`).join("");
+
+      const routingDiv = document.getElementById("routingContent");
+      if (isHot) {
+        routingDiv.innerHTML = `
+          <div style="margin-bottom:10px;"><span class="badge badge-green">Route Taken: TRUE Branch (Score &ge; 75) &rarr; Real-Time Slack Alert + Priority CRM</span></div>
+          <div class="slack-preview">
+            <div class="slack-header">
+              <span>n8n Revenue Bot</span>
+              <span class="slack-bot">APP</span>
+              <span style="font-size:0.75rem; color:#94a3b8; font-weight:400;">Just now in #sales-hot-leads</span>
+            </div>
+            <div style="font-weight:700; font-size:0.95rem; margin-bottom:8px;">🔥 Tier A Lead (${aiResult.icp_score}/100) — ${lead.company}</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; color:#cbd5e1;">
+              <div><strong>Contact:</strong> ${lead.full_name} (${lead.role})</div>
+              <div><strong>Email:</strong> ${lead.email}</div>
+              <div><strong>Website:</strong> ${lead.website_url || "N/A"}</div>
+              <div><strong>Pain Points:</strong> ${(aiResult.likely_pain_points || []).join(" | ")}</div>
+            </div>
+            <div style="color:#cbd5e1; margin-bottom:8px;"><strong>Rationale:</strong> ${aiResult.score_rationale}</div>
+            <div style="background:#111418; padding:10px; border-radius:6px; border-left:3px solid #6366f1; color:#e2e8f0; white-space:pre-line;">
+              <strong>Draft Subject:</strong> ${aiResult.email_subject}\n\n${aiResult.email_body}
+            </div>
+          </div>
+        `;
+      } else {
+        routingDiv.innerHTML = `
+          <div style="margin-bottom:12px;"><span class="badge badge-amber">Route Taken: FALSE Branch (Score &lt; 75) &rarr; Logged Silently to Nurture Sheet</span></div>
+          <div class="card" style="background:#0c1224; padding:16px;">
+            <strong style="display:block; margin-bottom:6px;">Zero Sales Noise Policy Triggered</strong>
+            <p style="font-size:0.86rem; color:var(--text-muted);">Because <strong>${lead.full_name}</strong> scored <strong>${aiResult.icp_score}/100 (${aiResult.icp_tier})</strong>, no Slack ping was sent to the sales team. The enriched record and soft nurture reply were safely appended to <code>Google Sheets &rarr; Nurture_And_Archive</code>.</p>
+          </div>
+        `;
+      }
+
+      const finalRow = {
+        lead_id: lead.lead_id,
+        ingested_at: lead.ingested_at,
+        dedupe_key: dedupeKey,
+        full_name: lead.full_name,
+        email: lead.email,
+        company: lead.company,
+        role: lead.role,
+        website_url: lead.website_url,
+        scrape_status: scrapeStatus,
+        is_free_email: isFreeEmail,
+        icp_score: aiResult.icp_score,
+        icp_tier: aiResult.icp_tier,
+        company_summary: aiResult.company_summary,
+        likely_pain_points: aiResult.likely_pain_points,
+        score_rationale: aiResult.score_rationale,
+        email_subject: aiResult.email_subject,
+        routed_destination: isHot ? "Slack:#sales-hot-leads + CRM:Priority_Leads" : "Sheets:Nurture_And_Archive",
+        engine: modeUsed
+      };
+      document.getElementById("jsonOut").textContent = JSON.stringify(finalRow, null, 2);
+
+      statusBadge.className = "badge badge-green";
+      statusBadge.textContent = `Completed (${modeUsed})`;
+      runBtn.disabled = false;
+      runBtn.textContent = "▶ Execute n8n Workflow Simulation";
+    }
+
+    document.getElementById("runBtn").addEventListener("click", runSimulation);
+    document.getElementById("copyEmailBtn").addEventListener("click", () => {
+      const subj = document.getElementById("emSubject").textContent;
+      const body = document.getElementById("emBody").textContent;
+      navigator.clipboard.writeText(`Subject: ${subj}\n\n${body}`).then(() => {
+        const btn = document.getElementById("copyEmailBtn");
+        btn.textContent = "Copied!";
+        setTimeout(() => btn.textContent = "Copy Email", 1500);
+      });
+    });
+
+    selectLead(0);
+  </script>
+</body>
+</html>
